@@ -22,11 +22,11 @@ public class ApprovalStage
     {
         get
         {
-            if (_decisions.Values.Contains(DecisionType.Approved))
-            return StageStatus.Approved;
+            if (_decisions.Values.Contains(DecisionType.Rejected))
+            return StageStatus.Rejected;
 
-            if (ApproverIds.All(id => _decisions.TryGetValue(id, out var d) && d == DecisionType.Rejected))
-                return StageStatus.Rejected;
+            if (ApproverIds.All(id => _decisions.TryGetValue(id, out var d) && d == DecisionType.Approved))
+                return StageStatus.Approved;
 
             return StageStatus.Pending;
         }
