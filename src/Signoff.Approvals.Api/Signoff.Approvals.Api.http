@@ -1,0 +1,6 @@
+@Signoff.Approvals.Api_HostAddress = http://localhost:5132
+
+GET {{Signoff.Approvals.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
