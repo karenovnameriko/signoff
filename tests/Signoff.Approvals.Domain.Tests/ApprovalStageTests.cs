@@ -24,4 +24,18 @@ public class ApprovalStageTests
         //проверить, что статус Pending
         Assert.Equal(StageStatus.Pending, stage.Status);
     }
+    
+    [Fact]
+    public void Decide_UnknownApprover_ThrowsArgumentException()
+    {
+        var approverId = Guid.NewGuid();
+        var unknownApproverId = Guid.NewGuid();
+
+        var stage = new ApprovalStage("Юристы", new[] { approverId });
+
+        Assert.Throws<ArgumentException>(() =>
+            stage.Decide(unknownApproverId, DecisionType.Approved));
+    }
 }
+
+

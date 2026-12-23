@@ -15,6 +15,9 @@ public class ApprovalStage
     
     public void Decide(Guid approverId, DecisionType decision)
     {
+        if (!ApproverIds.Contains(approverId))
+            throw new ArgumentException("Пользователь не назначен согласующим этого этапа.");
+
         _decisions[approverId] = decision;
     }
     
