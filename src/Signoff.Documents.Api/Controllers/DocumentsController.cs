@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Json;
@@ -6,6 +7,7 @@ using Signoff.Documents.Api.Data;
 namespace Signoff.Documents.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class DocumentsController : ControllerBase
 {
@@ -38,6 +40,8 @@ public class DocumentsController : ControllerBase
         {
             var client = _httpClientFactory.CreateClient();
             client.BaseAddress = new Uri("http://localhost:5132/");
+            if (Request.Headers.TryGetValue("Authorization", out var authorization))
+                client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", authorization.ToString());
 
             var response = await client.GetAsync(
                 $"api/ApprovalRoutes/{document.ApprovalRouteId}");
@@ -116,6 +120,8 @@ public class DocumentsController : ControllerBase
 
         var client = _httpClientFactory.CreateClient();
         client.BaseAddress = new Uri("http://localhost:5132/");
+            if (Request.Headers.TryGetValue("Authorization", out var authorization))
+                client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", authorization.ToString());
 
         var response = await client.PostAsJsonAsync(
             "api/ApprovalRoutes",
