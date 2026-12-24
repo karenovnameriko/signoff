@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Signoff.Approvals.Api.Data;
-
+using Signoff.Approvals.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 var key = builder.Configuration["Jwt:Key"]
@@ -12,7 +12,7 @@ var key = builder.Configuration["Jwt:Key"]
 
 builder.Services.AddControllers();
 builder.Services.AddDbContext<ApprovalsDbContext>(options =>
-    options.UseSqlite("Data Source=approvals.db"));
+    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=approvals.db"));
 builder.Services.AddOpenApi();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -33,7 +33,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
-
+builder.Services.AddSingleton<ApprovalEventPublisher>();
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -47,6 +47,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { service = "Signoff.Approvals.Api", status = "Healthy" }));
 
 app.MapControllers();
 app.Run();

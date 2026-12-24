@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using System.Security.Claims;
 using Signoff.Approvals.Api.Data;
 using Signoff.Approvals.Domain;
+using Signoff.Approvals.Api.Services;
 
 namespace Signoff.Approvals.Api.Controllers;
 
@@ -13,10 +15,14 @@ namespace Signoff.Approvals.Api.Controllers;
 public class ApprovalRoutesController : ControllerBase
 {
     private readonly ApprovalsDbContext _db;
+    private readonly ApprovalEventPublisher _eventPublisher;
 
-    public ApprovalRoutesController(ApprovalsDbContext db)
+    public ApprovalRoutesController(
+        ApprovalsDbContext db,
+        ApprovalEventPublisher eventPublisher)
     {
         _db = db;
+        _eventPublisher = eventPublisher;
     }
 
     [HttpGet("status")]
@@ -88,6 +94,11 @@ public class ApprovalRoutesController : ControllerBase
         Guid id,
         [FromBody] MakeDecisionRequest request)
     {
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(userIdValue, out var approverId))
+            return Unauthorized();
+
         var record = await _db.Routes.FindAsync(id);
 
         if (record == null)
@@ -107,7 +118,7 @@ public class ApprovalRoutesController : ControllerBase
 
         try
         {
-            route.Decide(request.ApproverId, decision);
+            route.Decide(approverId, decision);
         }
         catch (ArgumentException ex)
         {
@@ -120,12 +131,16 @@ public class ApprovalRoutesController : ControllerBase
 
         snapshot.Decisions.Add(new StoredDecision
         {
-            ApproverId = request.ApproverId,
+            ApproverId = approverId,
             Decision = decision.ToString()
         });
 
         record.Data = JsonSerializer.Serialize(snapshot);
         await _db.SaveChangesAsync();
+        if (route.Status == StageStatus.Approved)
+        {
+            await _eventPublisher.PublishCompletedAsync(id);
+        }
 
         return Ok(new
         {
@@ -158,7 +173,7 @@ public record CreateRouteRequest(List<ApprovalStageRequest> Stages);
 
 public record ApprovalStageRequest(string Name, List<Guid> ApproverIds);
 
-public record MakeDecisionRequest(Guid ApproverId, string Decision);
+public record MakeDecisionRequest(string Decision);
 
 public class StoredApprovalRoute
 {

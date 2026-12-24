@@ -25,7 +25,39 @@ public class DocumentsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        return Ok(await _db.Documents.ToListAsync());
+        var documents = await _db.Documents.ToListAsync();
+
+        var client = _httpClientFactory.CreateClient();
+        client.BaseAddress = new Uri(
+            HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+                .GetValue<string>("ApprovalsApi:BaseUrl")
+            ?? "http://localhost:5132/");
+
+        if (Request.Headers.TryGetValue("Authorization", out var authorization))
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                "Authorization", authorization.ToString());
+
+        foreach (var document in documents)
+        {
+            if (!document.ApprovalRouteId.HasValue)
+                continue;
+
+            var response = await client.GetAsync(
+                $"api/ApprovalRoutes/{document.ApprovalRouteId}");
+
+            if (!response.IsSuccessStatusCode)
+                continue;
+
+            var route = await response.Content
+                .ReadFromJsonAsync<CreateApprovalRouteResponse>();
+
+            if (route != null)
+                document.Status = route.Status;
+        }
+
+        await _db.SaveChangesAsync();
+
+        return Ok(documents);
     }
 
     [HttpGet("{id:guid}")]
@@ -39,7 +71,10 @@ public class DocumentsController : ControllerBase
         if (document.ApprovalRouteId.HasValue)
         {
             var client = _httpClientFactory.CreateClient();
-            client.BaseAddress = new Uri("http://localhost:5132/");
+            client.BaseAddress = new Uri(
+            HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+                    .GetValue<string>("ApprovalsApi:BaseUrl")
+                ?? "http://localhost:5132/");
             if (Request.Headers.TryGetValue("Authorization", out var authorization))
                 client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", authorization.ToString());
 
@@ -119,7 +154,10 @@ public class DocumentsController : ControllerBase
             return BadRequest("На согласование можно отправить только черновик.");
 
         var client = _httpClientFactory.CreateClient();
-        client.BaseAddress = new Uri("http://localhost:5132/");
+        client.BaseAddress = new Uri(
+            HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+                    .GetValue<string>("ApprovalsApi:BaseUrl")
+                ?? "http://localhost:5132/");
             if (Request.Headers.TryGetValue("Authorization", out var authorization))
                 client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", authorization.ToString());
 

@@ -52,6 +52,8 @@ using (var scope = app.Services.CreateScope())
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/health", () => Results.Ok(new { service = "Signoff.Identity.Api", status = "Healthy" }));
+
 app.MapControllers();
 
 app.Run();

@@ -11,7 +11,7 @@ var key = builder.Configuration["Jwt:Key"]
 
 builder.Services.AddControllers();
 builder.Services.AddDbContext<DocumentsDbContext>(options =>
-    options.UseSqlite("Data Source=documents.db"));
+    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=documents.db"));
 builder.Services.AddHttpClient();
 builder.Services.AddOpenApi();
 
@@ -47,6 +47,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { service = "Signoff.Documents.Api", status = "Healthy" }));
 
 app.MapControllers();
 app.Run();
