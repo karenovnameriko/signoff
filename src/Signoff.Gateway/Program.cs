@@ -6,6 +6,12 @@ builder.Services
 
 var app = builder.Build();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.MapReverseProxy();
 
 app.MapGet("/health", () => Results.Ok(new

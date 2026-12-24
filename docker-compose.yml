@@ -1,0 +1,79 @@
+services:
+  identity:
+    build:
+      context: .
+      dockerfile: src/Signoff.Identity.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__Key: ${JWT_KEY}
+      ConnectionStrings__DefaultConnection: Data Source=/app/data/identity.db
+    ports:
+      - "5131:8080"
+    volumes:
+      - identity-data:/app/data
+
+  approvals:
+    build:
+      context: .
+      dockerfile: src/Signoff.Approvals.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__Key: ${JWT_KEY}
+      ConnectionStrings__DefaultConnection: Data Source=/app/data/approvals.db
+      RabbitMQ__HostName: rabbitmq
+    ports:
+      - "5132:8080"
+    volumes:
+      - approvals-data:/app/data
+    depends_on:
+      - identity
+      - rabbitmq
+
+  documents:
+    build:
+      context: .
+      dockerfile: src/Signoff.Documents.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__Key: ${JWT_KEY}
+      ConnectionStrings__DefaultConnection: Data Source=/app/data/documents.db
+      ApprovalsApi__BaseUrl: http://approvals:8080/
+    ports:
+      - "5133:8080"
+    volumes:
+      - documents-data:/app/data
+    depends_on:
+      - approvals
+
+  gateway:
+    build:
+      context: .
+      dockerfile: src/Signoff.Gateway/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ReverseProxy__Clusters__identity__Destinations__destination1__Address: http://identity:8080/
+      ReverseProxy__Clusters__documents__Destinations__destination1__Address: http://documents:8080/
+      ReverseProxy__Clusters__approvals__Destinations__destination1__Address: http://approvals:8080/
+    ports:
+      - "5130:8080"
+    depends_on:
+      - identity
+      - documents
+      - approvals
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+volumes:
+  identity-data:
+  approvals-data:
+  documents-data:
+  rabbitmq-data:

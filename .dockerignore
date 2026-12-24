@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.git/
+.idea/
+.vs/
+.env
+*.db
+*.db-shm
+*.db-wal

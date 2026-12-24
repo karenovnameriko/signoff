@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signoff — Согласование документов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172033;font:15px Arial,sans-serif}
+main{max-width:850px;margin:40px auto;padding:20px}
+h1{color:#243b65}section{background:white;padding:22px;margin:18px 0;border-radius:12px;box-shadow:0 2px 9px #0001}
+input,textarea{width:100%;padding:11px;margin:7px 0 14px;border:1px solid #cbd5e1;border-radius:7px;font:inherit}
+textarea{min-height:90px}button{background:#315caa;color:white;border:0;padding:11px 18px;border-radius:7px;cursor:pointer;margin:4px}
+button:hover{background:#23477f}.secondary{background:#64748b}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;padding:14px;border-radius:7px}
+.hidden{display:none}.muted{color:#64748b}
+</style>
+</head>
+<body>
+<main>
+<h1>Signoff</h1>
+<p class="muted">Система согласования корпоративных документов</p>
+
+<section id="login">
+<h2>Вход в систему</h2>
+<input id="email" type="email" placeholder="Email">
+<input id="password" type="password" placeholder="Пароль">
+<button onclick="login()">Войти</button>
+</section>
+
+<div id="workspace" class="hidden">
+<section>
+<h2>Новый документ</h2>
+<input id="title" placeholder="Название документа">
+<textarea id="content" placeholder="Содержание документа"></textarea>
+<button onclick="createDocument()">Создать и отправить на согласование</button>
+<button class="secondary" onclick="loadDocuments()">Обновить список</button>
+<button class="secondary" onclick="logout()">Выйти</button>
+</section>
+
+<section>
+<h2>Документы</h2>
+<div id="documents">Документы пока не загружены.</div>
+</section>
+
+<section>
+<h2>Результат операции</h2>
+<pre id="result">Ожидание действий...</pre>
+<button id="approve" class="hidden" onclick="approveDocument()">Согласовать</button>
+</section>
+</div>
+</main>
+<script>
+const api = "";
+let token = localStorage.getItem("signoff_token");
+let currentRoute = null;
+let currentDocument = null;
+
+function show(value){document.getElementById("result").textContent=typeof value==="string"?value:JSON.stringify(value,null,2)}
+function auth(){return {"Authorization":"Bearer "+token,"Content-Type":"application/json"}}
+function userId(){
+ const payload=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+ return payload["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"] || payload.sub;
+}
+function setLoggedIn(value){
+ document.getElementById("login").classList.toggle("hidden",value);
+ document.getElementById("workspace").classList.toggle("hidden",!value);
+}
+async function login(){
+ try{
+  const r=await fetch(api+"/api/Auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("email").value,password:document.getElementById("password").value})});
+  const data=await r.json();if(!r.ok)throw data;
+  token=data.accessToken;localStorage.setItem("signoff_token",token);
+  setLoggedIn(true);show("Вход выполнен: "+data.email);await loadDocuments();
+ }catch(e){show(e.message||e)}
+}
+function logout(){token=null;localStorage.removeItem("signoff_token");setLoggedIn(false);show("Вы вышли из системы")}
+async function createDocument(){
+ try{
+  const title=document.getElementById("title").value;
+  const content=document.getElementById("content").value;
+  const r=await fetch(api+"/api/Documents",{method:"POST",headers:auth(),body:JSON.stringify({title,content})});
+  const doc=await r.json();if(!r.ok)throw doc;
+  currentDocument=doc.id;
+  const s=await fetch(api+"/api/Documents/"+doc.id+"/submit",{method:"POST",headers:auth(),body:JSON.stringify({stages:[{name:"Согласование",approverIds:[userId()]}]})});
+  const route=await s.json();if(!s.ok)throw route;
+  currentRoute=route.approvalRouteId;
+  document.getElementById("approve").classList.remove("hidden");
+  show({document:doc,submission:route});
+  await loadDocuments();
+ }catch(e){show(e.message||e)}
+}
+async function approveDocument(routeId = currentRoute){
+ try{
+  if(!routeId) throw new Error("У документа не найден маршрут согласования. Обновите список.");
+  const r=await fetch(api+"/api/ApprovalRoutes/"+routeId+"/decisions",{method:"POST",headers:auth(),body:JSON.stringify({decision:"Approved"})});
+  const data=await r.json();if(!r.ok)throw data;
+  show(data);document.getElementById("approve").classList.add("hidden");
+  await loadDocuments();
+ }catch(e){show(e.message||e)}
+}
+async function approveDocumentByDocument(documentId){
+ try{
+  const r=await fetch(api+"/api/Documents/"+documentId,{headers:auth()});
+  const doc=await r.json();
+  if(!r.ok) throw doc;
+  if(!doc.approvalRouteId) throw new Error("У документа не найден маршрут согласования.");
+  await approveDocument(doc.approvalRouteId);
+ }catch(e){show(e.message||e)}
+}
+
+async function loadDocuments(){
+ try{
+  const r=await fetch(api+"/api/Documents",{headers:auth()});
+  const docs=await r.json();if(!r.ok)throw docs;
+  document.getElementById("documents").innerHTML=docs.map(d =>
+   '<p><b>' + escapeHtml(d.title) + '</b> — ' + escapeHtml(d.status) +
+   '<br><small>' + d.id + '</small>' +
+   (d.status === "Pending"
+     ? '<br><button onclick="approveDocumentByDocument(\'' + d.id + '\')">Согласовать</button>'
+     : '') +
+   '</p>'
+  ).join('') || "Документов пока нет.";
+ }catch(e){show(e.message||e)}
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+if(token){setLoggedIn(true);loadDocuments()}else{setLoggedIn(false)}
+</script>
+</body>
+</html>
